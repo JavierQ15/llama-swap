@@ -127,7 +127,9 @@ Cada proceso de modelo que crea un router pasa por un decorador
    queden los márgenes configurados; si no, espera hasta `waitSeconds` y rechaza;
 3. arranca el modelo y espera a su `checkEndpoint`;
 4. con `warmupProbe`, hace una inferencia mínima y no libera el turno hasta que
-   responde (o vence `warmupTimeoutSeconds`).
+   responde (o vence `warmupTimeoutSeconds`). Errores de red, timeouts y 5xx se
+   reintentan; un 4xx (voz, ruta o modelo mal configurados) libera el turno al
+   momento y deja el modelo «fallando».
 
 Las peticiones a modelos ya cargados no pasan por la cola. La precarga de
 `hooks.on_startup.preload` va en orden y cada fijo espera al anterior.

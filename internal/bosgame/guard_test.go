@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -263,5 +264,41 @@ func TestBosgame_GuardTracksLastUse(t *testing.T) {
 	p.ServeHTTP(httptest.NewRecorder(), nil)
 	if p.LastUse().IsZero() || p.Inflight() != 0 {
 		t.Fatalf("LastUse=%v inflight=%d", p.LastUse(), p.Inflight())
+	}
+}
+
+func TestBosgame_GuardWarmupStopsOnClientError(t *testing.T) {
+	s := testSettings()
+	s.Loads.WarmupTimeoutSeconds = 30
+	var probes atomic.Int32
+	g := newTestGuard(s, fixedMemory(100, 100), func(context.Context, string, config.ModelConfig, HealthCheck) error {
+		probes.Add(1)
+		return &StatusError{Method: "POST", Path: "/v1/audio/speech", Status: 422, Expected: 200, Body: "voice not found"}
+	})
+	var gotErr atomic.Value
+	g.SetWarmupCallback(func(_ string, err error) { gotErr.Store(err) })
+	f := newFakeProc()
+	close(f.release)
+	p := g.Decorate("zonos", config.ModelConfig{}, f)
+	start := time.Now()
+	if err := p.EnsureReady(context.Background(), time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) > 2*time.Second || probes.Load() != 1 {
+		t.Fatalf("reintentó un 4xx: %d pruebas en %s", probes.Load(), time.Since(start))
+	}
+	if err, _ := gotErr.Load().(error); err == nil || !strings.Contains(err.Error(), "mal configurada") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestBosgame_IsClientError(t *testing.T) {
+	for status, want := range map[int]bool{400: true, 404: true, 422: true, 408: false, 429: false, 500: false, 503: false} {
+		if got := isClientError(&StatusError{Status: status}); got != want {
+			t.Errorf("%d: %v", status, got)
+		}
+	}
+	if isClientError(errors.New("connection refused")) {
+		t.Error("error de red tratado como 4xx")
 	}
 }

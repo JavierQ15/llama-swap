@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -129,7 +130,7 @@ func (p Prober) Check(ctx context.Context, modelID string, mc config.ModelConfig
 		return fmt.Errorf("%s %s: leyendo respuesta: %w", method, path, err)
 	}
 	if resp.StatusCode != expect {
-		return fmt.Errorf("%s %s: estado %d (esperado %d): %s", method, path, resp.StatusCode, expect, snippet(data))
+		return &StatusError{Method: method, Path: path, Status: resp.StatusCode, Expected: expect, Body: snippet(data)}
 	}
 	if validate != nil {
 		if err := validate(data); err != nil {
@@ -137,6 +138,25 @@ func (p Prober) Check(ctx context.Context, modelID string, mc config.ModelConfig
 		}
 	}
 	return nil
+}
+
+// StatusError is a probe answered with an unexpected HTTP status.
+type StatusError struct {
+	Method, Path string
+	Status       int
+	Expected     int
+	Body         string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("%s %s: estado %d (esperado %d): %s", e.Method, e.Path, e.Status, e.Expected, e.Body)
+}
+
+// isClientError reports a probe the upstream rejected as malformed (wrong
+// voice, path or model name). Retrying it cannot succeed.
+func isClientError(err error) bool {
+	var se *StatusError
+	return errors.As(err, &se) && se.Status >= 400 && se.Status < 500 && se.Status != 408 && se.Status != 429
 }
 
 func snippet(b []byte) string {

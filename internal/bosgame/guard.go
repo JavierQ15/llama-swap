@@ -375,6 +375,11 @@ func (p *GuardedProcess) warmup(ctx context.Context, s Settings, hc HealthCheck,
 		if last == nil {
 			return nil
 		}
+		// The model is up but rejects the probe itself (misconfigured voice,
+		// path or name): waiting would only hold the load slot.
+		if isClientError(last) {
+			return fmt.Errorf("la comprobación está mal configurada: %w", last)
+		}
 		select {
 		case <-wctx.Done():
 			return last
