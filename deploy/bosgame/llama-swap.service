@@ -1,0 +1,48 @@
+# /etc/systemd/system/llama-swap.service
+#
+# llama-swap (fork bosgame) en el host, como usuario sin privilegios.
+#   useradd --system --home /var/lib/llama-swap --shell /usr/sbin/nologin llamaswap
+#   install -d -o llamaswap -g llamaswap -m 0750 /var/lib/llama-swap /etc/llama-swap
+#   install -m 0755 llama-swap /usr/local/bin/llama-swap-v279-bosgame.1
+#   ln -sfn llama-swap-v279-bosgame.1 /usr/local/bin/llama-swap
+#
+# /etc/llama-swap/ es del usuario llamaswap porque la pantalla de reglas
+# reescribe config.yaml (y deja copias config.yaml.bak-*) en ese directorio.
+# /etc/llama-swap/secrets.env (root:llamaswap 0640):
+#   LLAMA_SWAP_API_KEY=...       clave que envían LiteLLM, nginx y Prometheus
+#   LLAMA_SWAP_ADMIN_TOKEN=...   token para aplicar cambios desde la UI
+
+[Unit]
+Description=llama-swap (fork bosgame) - orquestador de modelos
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+User=llamaswap
+Group=llamaswap
+EnvironmentFile=/etc/llama-swap/secrets.env
+ExecStart=/usr/local/bin/llama-swap -config /etc/llama-swap/config.yaml -listen 127.0.0.1:8080
+# SIGHUP recarga la configuración (igual que «Guardar y aplicar»).
+ExecReload=/bin/kill -HUP $MAINPID
+# Al parar, llama-swap ejecuta model-stop de cada modelo cargado.
+TimeoutStopSec=300
+KillMode=mixed
+Restart=on-failure
+RestartSec=10
+
+# sudo necesita poder cambiar de usuario y escribir en /run/sudo: no usar
+# NoNewPrivileges ni ProtectSystem=strict. «full» deja /usr, /boot y /etc en
+# solo lectura salvo las rutas de abajo.
+ProtectSystem=full
+ReadWritePaths=/etc/llama-swap /var/lib/llama-swap
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=false
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

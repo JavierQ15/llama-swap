@@ -1,0 +1,21 @@
+#!/bin/sh
+# /usr/local/lib/ai-server/model-stop <modelo>   (root:root 0755)
+#
+# Para el contenedor de un modelo arrancado por model-run. Solo actúa sobre
+# contenedores ai-<modelo> con la etiqueta ai-server.managed-by=llama-swap.
+set -eu
+
+name="${1:-}"
+case "$name" in
+  ''|*[!a-z0-9._-]*) echo "model-stop: nombre de modelo no válido" >&2; exit 2 ;;
+esac
+[ -f "/etc/ai-server/models/$name.env" ] || { echo "model-stop: $name no está dado de alta" >&2; exit 2; }
+
+container="ai-$name"
+label="$(docker inspect -f '{{ index .Config.Labels "ai-server.managed-by" }}' "$container" 2>/dev/null || true)"
+if [ "$label" != "llama-swap" ]; then
+  # Ya parado (--rm lo borró) o no es nuestro: nada que hacer.
+  exit 0
+fi
+# vLLM necesita tiempo para liberar la memoria GTT de forma ordenada.
+exec docker stop -t 90 "$container"

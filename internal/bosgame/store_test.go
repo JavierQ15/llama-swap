@@ -100,3 +100,32 @@ func TestBosgame_StoreBadSchema(t *testing.T) {
 		t.Fatalf("%v %+v", err, cs)
 	}
 }
+
+func TestBosgame_DeployExampleConfigIsValid(t *testing.T) {
+	t.Setenv("LLAMA_SWAP_API_KEY", "clave-de-prueba")
+	raw, err := os.ReadFile(filepath.Join("..", "..", "deploy", "bosgame", "config.example.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The loader checks that store.path is writable; point it at a temp dir.
+	dbPath := filepath.ToSlash(filepath.Join(t.TempDir(), "activity.db"))
+	raw = []byte(strings.Replace(string(raw), "/var/lib/llama-swap/activity.db", dbPath, 1))
+	cs, err := NewConfigStore("x", docs.ConfigSchema, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, s, err := cs.Validate(raw)
+	if err != nil {
+		t.Fatalf("deploy/bosgame/config.example.yaml no es válido: %v", err)
+	}
+	r := BuildRules(raw, cfg, s)
+	if r.TTS == nil || r.TTS.Active != "zonos" || r.STT == nil || r.STT.Active != "whisper" {
+		t.Fatalf("voz activa: %+v %+v", r.TTS, r.STT)
+	}
+	if got := strings.Join(r.FixedOrder, ","); got != "whisper,zonos,qwen36-35b-a3b" {
+		t.Fatalf("orden de fijos: %s", got)
+	}
+	if _, ok := cfg.Selectors["local-exclusivo-rapido"]; !ok {
+		t.Fatal("falta local-exclusivo-rapido")
+	}
+}

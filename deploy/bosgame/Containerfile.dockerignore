@@ -1,0 +1,5 @@
+**/node_modules
+build
+internal/server/ui_dist
+internal/mcptools/sourcecode/_src
+*.exe

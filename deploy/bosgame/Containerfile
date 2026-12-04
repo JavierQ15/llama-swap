@@ -1,0 +1,51 @@
+# Construye llama-swap (fork bosgame) desde el código fuente, fijado por tag.
+#
+#   # binario para instalar en el host (opción recomendada, ver MIGRACION.md)
+#   docker build -f deploy/bosgame/Containerfile --target binary \
+#     --build-arg LS_VERSION=v279-bosgame.1 -o ./out .
+#
+#   # imagen con el CLI de Docker (opción contenedor + socket)
+#   docker build -f deploy/bosgame/Containerfile --target runtime \
+#     --build-arg LS_VERSION=v279-bosgame.1 -t llama-swap-bosgame:v279-bosgame.1 .
+#
+# Se construye desde el checkout del tag (git checkout v279-bosgame.1), nunca
+# desde una rama, para que la imagen sea reproducible.
+
+ARG GO_IMAGE=golang:1.27.4-trixie
+ARG NODE_IMAGE=node:24.14.0-trixie-slim
+ARG RUNTIME_IMAGE=debian:trixie-slim
+
+FROM ${NODE_IMAGE} AS ui
+WORKDIR /src/ui
+COPY ui/package.json ui/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY ui/ ./
+COPY docs/ /src/docs/
+RUN npm run build
+
+FROM ${GO_IMAGE} AS build
+ARG LS_VERSION=devel
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+COPY --from=ui /src/internal/server/ui_dist ./internal/server/ui_dist
+RUN make src >/dev/null \
+ && CGO_ENABLED=0 go build -trimpath -tags embed_ui,embed_src \
+      -ldflags "-s -w -X main.version=${LS_VERSION} -X main.commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown) -X main.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      -o /out/llama-swap . \
+ && /out/llama-swap -version
+
+FROM scratch AS binary
+COPY --from=build /out/llama-swap /llama-swap
+
+FROM ${RUNTIME_IMAGE} AS runtime
+# Solo el CLI de Docker: los modelos se arrancan con `docker run` contra el
+# demonio del host a través del socket montado.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl docker-cli \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=build /out/llama-swap /usr/local/bin/llama-swap
+EXPOSE 8080
+HEALTHCHECK CMD curl -fsS http://127.0.0.1:8080/health || exit 1
+ENTRYPOINT ["/usr/local/bin/llama-swap", "-config", "/config/config.yaml", "-listen", ":8080"]

@@ -1,0 +1,45 @@
+#!/bin/sh
+# /usr/local/lib/ai-server/model-run <modelo> <puerto>   (root:root 0755)
+#
+# Arranca el contenedor de un modelo en primer plano para llama-swap. Se
+# ejecuta con sudo desde el usuario llamaswap, que NO tiene acceso al socket de
+# Docker: solo puede lanzar los modelos definidos por root en
+# /etc/ai-server/models/<modelo>.env, con los argumentos que ese fichero fija.
+#
+# Formato de <modelo>.env (root:root 0644), por ejemplo qwen36-35b-a3b.env:
+#   IMAGE=strix-vllm:2026.11.30@sha256:...      # imagen fijada por digest
+#   CONTAINER_PORT=8000
+#   DOCKER_ARGS="--device /dev/kfd --device /dev/dri --group-add video --ipc host -v /srv/models:/models:ro"
+#   COMMAND="vllm serve /models/Qwen3.6-35B-A3B --served-model-name Qwen/Qwen3.6-35B-A3B --gpu-memory-utilization 0.34"
+set -eu
+
+name="${1:-}"
+port="${2:-}"
+case "$name" in
+  ''|*[!a-z0-9._-]*) echo "model-run: nombre de modelo no válido" >&2; exit 2 ;;
+esac
+case "$port" in
+  ''|*[!0-9]*) echo "model-run: puerto no válido" >&2; exit 2 ;;
+esac
+if [ "$port" -lt 1024 ] || [ "$port" -gt 65535 ]; then
+  echo "model-run: puerto fuera de rango" >&2; exit 2
+fi
+
+conf="/etc/ai-server/models/$name.env"
+[ -f "$conf" ] || { echo "model-run: $name no está dado de alta en /etc/ai-server/models" >&2; exit 2; }
+# El fichero es de root y solo define variables.
+IMAGE='' CONTAINER_PORT=8000 DOCKER_ARGS='' COMMAND=''
+# shellcheck source=/dev/null
+. "$conf"
+[ -n "$IMAGE" ] || { echo "model-run: $conf sin IMAGE" >&2; exit 2; }
+
+container="ai-$name"
+# Un contenedor huérfano (llama-swap caído, reinicio del host) impediría el arranque.
+docker rm -f "$container" >/dev/null 2>&1 || true
+
+# exec: llama-swap ve el proceso docker; al pararlo se usa model-stop.
+# shellcheck disable=SC2086
+exec docker run --rm --name "$container" \
+  --label ai-server.managed-by=llama-swap \
+  -p "127.0.0.1:$port:$CONTAINER_PORT" \
+  $DOCKER_ARGS "$IMAGE" $COMMAND
