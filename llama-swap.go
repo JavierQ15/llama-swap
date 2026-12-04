@@ -209,6 +209,12 @@ func main() {
 	applyLogSettings(cfg)
 	proxyLog.Debugf("PID: %d", os.Getpid())
 
+	bosgameMgr, err := setupBosgame(*flagConfig, *flagWatchConfig, proxyLog)
+	if err != nil {
+		slog.Error("failed to set up bosgame manager", "error", err)
+		os.Exit(1)
+	}
+
 	// Hardware describes the inference host and remains stable for the life of
 	// this process, including config reloads. Detection is best effort so an
 	// unavailable platform probe never prevents llama-swap from starting.
@@ -275,6 +281,11 @@ func main() {
 	}
 
 	// activeSrv is swapped atomically during hot reload.
+	bosgameMgr.SetRuntime(initialSrv)
+	bosgameCtx, bosgameCancel := context.WithCancel(context.Background())
+	defer bosgameCancel()
+	bosgameMgr.Start(bosgameCtx)
+
 	var activeMu sync.RWMutex
 	activeSrv := initialSrv
 	activeStore := initialStore
@@ -319,12 +330,16 @@ func main() {
 
 	httpServer := &http.Server{
 		Addr: listenAddr,
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		Handler: withBosgameAPI(bosgameMgr, func() *server.Server {
+			activeMu.RLock()
+			defer activeMu.RUnlock()
+			return activeSrv
+		}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			activeMu.RLock()
 			srv := activeSrv
 			activeMu.RUnlock()
 			srv.ServeHTTP(w, r)
-		}),
+		})),
 	}
 
 	// reload guards against overlapping reloads triggered by concurrent signals
@@ -347,6 +362,11 @@ func main() {
 		}()
 
 		proxyLog.Info("reloading configuration")
+
+		// Hold new model loads until the old server has stopped its models.
+		bosgameMgr.BeginReload()
+		var bosgameCfg *config.Config
+		defer func() { bosgameMgr.EndReload(bosgameCfg) }()
 
 		newCfg, err := config.LoadConfigSources(*flagConfig, *flagConfigDir)
 		if err != nil {
@@ -399,6 +419,8 @@ func main() {
 		activeStore = newStore
 		activeStorePaths = newStorePaths
 		activeMu.Unlock()
+		bosgameMgr.SetRuntime(newSrv)
+		bosgameCfg = &newCfg
 
 		applyLogSettings(newCfg)
 		perfMon.UpdateConfig(newCfg.Performance)
@@ -419,6 +441,8 @@ func main() {
 
 		proxyLog.Info("configuration reloaded")
 	}
+
+	bosgameMgr.SetReloader(reload)
 
 	watcherCtx, watcherCancel := context.WithCancel(context.Background())
 	defer watcherCancel()
