@@ -303,12 +303,11 @@
               <th class="p-2 text-left">Salud</th>
               <th class="p-2 text-left">Modo</th>
               <th class="p-2 text-left">TTL (s)</th>
-              <th class="p-2 text-left">Memoria (GiB)</th>
-              <th class="p-2 text-left" title="evict_cost: cuanto más alto, más se evita descargarlo">Coste desalojo</th>
+              <th class="p-2 text-left">GiB</th>
+              <th class="p-2 text-left" title="evict_cost: cuanto más alto, más se evita descargarlo">Desalojo</th>
               <th class="p-2 text-left" title="Prioridad en la cola de peticiones">Prioridad</th>
               <th class="p-2 text-left">Tipo</th>
               <th class="p-2 text-left">Comprobación</th>
-              <th class="p-2"></th>
             </tr>
           </thead>
           <tbody>
@@ -317,8 +316,18 @@
               {@const st = live ? describeState(live) : { label: "…", tone: "idle" as const }}
               {@const hv = describeHealth(live?.health.state ?? "")}
               <tr class="border-b last:border-0 align-top">
-                <td class="p-2">
-                  <div class="font-medium">{m.id}</div>
+                <td class="p-2 min-w-40">
+                  <div class="flex items-center gap-1">
+                    <span class="font-medium whitespace-nowrap">{m.id}</span>
+                    <Button variant="ghost" size="icon" class="size-6" title="Reiniciar {m.id}" disabled={!canEdit} onclick={() => modelAction("restart", m.id)}>
+                      <RefreshCw class="size-4" />
+                    </Button>
+                    {#if live?.health.state === "fallido"}
+                      <Button variant="ghost" size="icon" class="size-6" title="Restablecer salud" disabled={!canEdit} onclick={() => modelAction("reset", m.id)}>
+                        <RotateCcw class="size-4" />
+                      </Button>
+                    {/if}
+                  </div>
                   {#if m.name}<div class="text-xs text-muted-foreground">{m.name}</div>{/if}
                   {#if live?.activeFor?.length}<div class="text-xs text-sky-600">activo en {live.activeFor.join(", ")}</div>{/if}
                 </td>
@@ -339,7 +348,7 @@
                 </td>
                 <td class="p-2">
                   <select
-                    class="{inputClass} w-36"
+                    class="{inputClass} w-32"
                     value={m.fixed ? "fijo" : "demanda"}
                     disabled={!canEdit}
                     onchange={(e) => setFixed(m, (e.currentTarget as HTMLSelectElement).value === "fijo")}
@@ -352,7 +361,7 @@
                   <input
                     type="number"
                     min="0"
-                    class="{inputClass} w-24"
+                    class="{inputClass} w-20"
                     value={m.ttl}
                     disabled={!canEdit || m.fixed}
                     oninput={(e) => (m.ttl = num((e.currentTarget as HTMLInputElement).value))}
@@ -364,7 +373,7 @@
                   <input
                     type="number"
                     min="0"
-                    class="{inputClass} w-20"
+                    class="{inputClass} w-16"
                     value={m.memoryGiB}
                     disabled={!canEdit}
                     oninput={(e) => (m.memoryGiB = num((e.currentTarget as HTMLInputElement).value))}
@@ -374,7 +383,7 @@
                   <input
                     type="number"
                     min="0"
-                    class="{inputClass} w-20"
+                    class="{inputClass} w-16"
                     value={m.evictCost}
                     disabled={!canEdit}
                     oninput={(e) => (m.evictCost = num((e.currentTarget as HTMLInputElement).value))}
@@ -383,7 +392,7 @@
                 <td class="p-2">
                   <input
                     type="number"
-                    class="{inputClass} w-20"
+                    class="{inputClass} w-16"
                     value={m.priority}
                     disabled={!canEdit}
                     oninput={(e) => (m.priority = num((e.currentTarget as HTMLInputElement).value))}
@@ -397,21 +406,11 @@
                   </select>
                 </td>
                 <td class="p-2">
-                  <select class="{inputClass} w-44" bind:value={m.health} disabled={!canEdit}>
+                  <select class="{inputClass} w-40" bind:value={m.health} disabled={!canEdit}>
                     {#each Object.entries(HEALTH_PROBE_LABELS) as [value, label] (value)}
                       <option {value}>{label}</option>
                     {/each}
                   </select>
-                </td>
-                <td class="p-2 whitespace-nowrap">
-                  <Button variant="ghost" size="icon" title="Reiniciar {m.id}" disabled={!canEdit} onclick={() => modelAction("restart", m.id)}>
-                    <RefreshCw class="size-4" />
-                  </Button>
-                  {#if live?.health.state === "fallido"}
-                    <Button variant="ghost" size="icon" title="Restablecer salud" disabled={!canEdit} onclick={() => modelAction("reset", m.id)}>
-                      <RotateCcw class="size-4" />
-                    </Button>
-                  {/if}
                 </td>
               </tr>
             {/each}

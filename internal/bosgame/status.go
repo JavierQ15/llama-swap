@@ -163,7 +163,8 @@ func BuildStatus(now time.Time, rt Runtime, g *Guard, mon *Monitor) Status {
 				ms.UnloadInSeconds = &left
 			}
 		}
-		if ms.State != string(process.StateStopped) || ms.Phase != "" {
+		// Queued loads hold no memory yet; a load in progress already does.
+		if ms.State != string(process.StateStopped) || ms.Phase == PhaseLoading || ms.Phase == PhaseWarmup {
 			st.DeclaredLoadedGiB += ms.MemoryGiB
 		}
 		st.Models = append(st.Models, ms)
