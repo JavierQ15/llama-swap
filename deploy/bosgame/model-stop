@@ -17,5 +17,8 @@ if [ "$label" != "llama-swap" ]; then
   # Ya parado (--rm lo borró) o no es nuestro: nada que hacer.
   exit 0
 fi
-# vLLM necesita tiempo para liberar la memoria GTT de forma ordenada.
-exec docker stop -t 90 "$container"
+# llama-swap da 30 s a cada modelo al recargar o apagarse (shutdownTimeout de
+# upstream): docker stop debe terminar antes. Si aun así queda vivo, el
+# siguiente model-run lo borra con docker rm -f y la comprobación de memoria
+# espera a que la GTT se libere antes de cargar nada.
+exec docker stop -t 25 "$container"

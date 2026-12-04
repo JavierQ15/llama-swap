@@ -273,5 +273,15 @@ hecho desde la pantalla: `/etc/llama-swap/config.yaml.bak-*`.
   acertar.
 - `healthCheckTimeout: 1200` es el máximo hasta que `/health` responde; si un
   vLLM tarda más (primera compilación), subirlo.
+- Al recargar o parar el servicio, llama-swap da 30 s a cada modelo (límite
+  fijo de upstream) y `model-stop` usa `docker stop -t 25`. Si un contenedor
+  tarda más, el siguiente `model-run` lo elimina con `docker rm -f` (libera el
+  nombre y el puerto) y la comprobación de memoria espera a que la GTT quede
+  libre antes de cargar.
+- Si una comprobación de salud está mal configurada (voz, ruta o nombre de
+  modelo que el upstream rechaza con 4xx), la carga no espera los
+  `warmupTimeoutSeconds`: se da por mal configurada al primer 4xx, se libera el
+  turno y el modelo aparece «fallando» en la pantalla. Revisar los `AJUSTAR`
+  antes del corte.
 - La comprobación de salud del TTS genera audio cada minuto: si pesa, subir
   `intervalSeconds` o usar `healthcheck.type: http` para Zonos.

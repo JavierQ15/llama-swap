@@ -26,8 +26,9 @@ EnvironmentFile=/etc/llama-swap/secrets.env
 ExecStart=/usr/local/bin/llama-swap -config /etc/llama-swap/config.yaml -listen 127.0.0.1:8080
 # SIGHUP recarga la configuración (igual que «Guardar y aplicar»).
 ExecReload=/bin/kill -HUP $MAINPID
-# Al parar, llama-swap ejecuta model-stop de cada modelo cargado.
-TimeoutStopSec=300
+# Al parar, llama-swap ejecuta model-stop de cada modelo cargado y sale como
+# mucho a los 35 s (límite fijo de upstream).
+TimeoutStopSec=60
 KillMode=mixed
 Restart=on-failure
 RestartSec=10

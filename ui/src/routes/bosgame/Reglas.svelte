@@ -566,8 +566,8 @@
           </table>
           {#if preview.restarts.length}
             <p class="text-sm text-amber-600">
-              Aplicar recarga llama-swap y para los modelos cargados ({preview.restarts.join(", ")}); los fijos vuelven a cargarse de uno en
-              uno.
+              Al aplicar se recarga llama-swap y se paran los modelos cargados ({preview.restarts.join(", ")}); los fijos vuelven a cargarse
+              de uno en uno.
             </p>
           {/if}
         </div>

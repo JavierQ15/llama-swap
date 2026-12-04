@@ -15,8 +15,9 @@ logLevel: info
 logToStdout: proxy,upstream
 # Sin TTL global: cada modelo declara el suyo.
 globalTTL: 0
-# docker stop de un vLLM con el modelo en GTT puede tardar.
-unloadTimeout: 120
+# Espera tras model-stop al descargar un modelo (TTL o desalojo); model-stop
+# usa docker stop -t 25.
+unloadTimeout: 40
 # Puerto base de ${PORT}; cada modelo recibe uno distinto y estable.
 startPort: 18100
 
