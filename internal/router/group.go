@@ -48,7 +48,7 @@ func NewGroup(conf config.Config, logs *logmon.Group) (*Group, error) {
 			base.procCancel()
 			return nil, fmt.Errorf("creating process for %q: %w", mid, err)
 		}
-		processes[mid] = p
+		processes[mid] = decorate(mid, modelCfg, p)
 	}
 
 	g := &Group{baseRouter: base}

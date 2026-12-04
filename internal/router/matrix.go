@@ -56,7 +56,7 @@ func NewMatrix(conf config.Config, logs *logmon.Group) (*Matrix, error) {
 			base.procCancel()
 			return nil, fmt.Errorf("creating process for %q: %w", mid, err)
 		}
-		processes[mid] = p
+		processes[mid] = decorate(mid, modelCfg, p)
 	}
 
 	r := &Matrix{baseRouter: base}

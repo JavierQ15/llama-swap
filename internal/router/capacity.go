@@ -33,7 +33,7 @@ func NewCapacity(conf config.Config, logs *logmon.Group) (*Capacity, error) {
 			base.procCancel()
 			return nil, fmt.Errorf("creating process for %q: %w", id, err)
 		}
-		processes[id] = p
+		processes[id] = decorate(id, model, p)
 	}
 	go base.run()
 	return &Capacity{baseRouter: base}, nil
