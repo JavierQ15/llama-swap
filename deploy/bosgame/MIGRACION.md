@@ -1,8 +1,15 @@
 # Plan de migración del servidor de IA a llama-swap (fork bosgame)
 
 Servidor: Bosgame AMD Ryzen AI MAX+ 395, Ubuntu 26.04, `192.168.2.250`,
-Docker Compose en `~javmarqui/ai-server`. **Nada de esto está aplicado**: es el
-plan para cuando el servidor esté estable.
+Docker Compose en `~javmarqui/ai-server`.
+
+> **Aplicado el 5/12/2026 con `v279-bosgame.3`.** Diferencias con el plan inicial: los modelos no publican
+> puertos; viven en la red interna `bosgame-models` (172.30.43.0/24, creada fuera de compose) con IP fija y
+> alias DNS (`llm-qwen36`, `tts`…), y llama-swap escucha solo en su pasarela `172.30.43.1:8080`, red a la
+> que se unen LiteLLM, nginx y Prometheus. `model-run` lee `/etc/ai-server/models/<id>.env|.args` (ver
+> `models/` y `config.example.yaml`, que es el del servidor). Sin `apiKeys` en llama-swap: la clave que manda
+> LiteLLM pasa tal cual a vLLM (`--api-key`) y las sondas la envían con `bearerEnv`. El servidor usa sudo-rs
+> (sin `requiretty`). El detalle de lo instalado está en `~/ai-server/README.md` del servidor.
 
 ## 1. Situación de partida y objetivo
 

@@ -45,6 +45,7 @@ propios y los ficheros de upstream solo tienen cambios de una línea:
 | `llama-swap.go` | crear el gestor, retener cargas durante la recarga, enrutar `/api/bosgame/` (~25 líneas) |
 | `ui/src/App.svelte` | ruta `/reglas` y su título (2 líneas) |
 | `ui/src/components/AppSidebar.svelte` | entrada «Reglas» en el pie del menú |
+| `internal/router/loading.go` | 3 ganchos para el texto de carga (`router.SetLoadingText`) |
 
 Ficheros propios: `internal/router/decorate.go`, `internal/server/bosgame.go`,
 `bosgame_main.go`, `internal/bosgame/`, `ui/src/lib/bosgame/`,
@@ -92,6 +93,7 @@ bosgame:
         # path: /ruta            # obligatorio con type http
         # model: nombre          # por defecto useModelName o el ID
         # expectStatus: 200
+        # bearerEnv: VLLM_API_KEY   # variable del entorno de llama-swap enviada como Bearer (vLLM --api-key)
 ```
 
 ## Qué guarda cada regla de la pantalla
@@ -131,7 +133,10 @@ Cada proceso de modelo que crea un router pasa por un decorador
    reintentan; un 4xx (voz, ruta o modelo mal configurados) libera el turno al
    momento y deja el modelo «fallando».
 
-Las peticiones a modelos ya cargados no pasan por la cola. La precarga de
+Las peticiones a modelos ya cargados no pasan por la cola. Con `sendLoadingState: true`, el cliente de chat
+recibe mientras tanto (como razonamiento) un aviso en castellano y la fase real: «en cola: antes termina de
+cargarse X», «liberando sitio», «esperando memoria», «cargando», «comprobando que responde».
+ La precarga de
 `hooks.on_startup.preload` va en orden y cada fijo espera al anterior.
 
 Durante una recarga de configuración se retienen las cargas nuevas hasta que el
@@ -144,7 +149,9 @@ Cada `intervalSeconds` se hace una inferencia mínima directa al upstream (no
 pasa por llama-swap, así que no reinicia el TTL): chat con `max_tokens: 1`,
 síntesis de «Hola.» en WAV, transcripción de 1 s de silencio, embedding de
 «ok» o un GET. Tras `failuresBeforeRestart` fallos seguidos el modelo se para
-y, si es fijo, se vuelve a cargar (pasando por la cola). Si supera
+y, si es fijo, se vuelve a cargar (pasando por la cola). Un fijo que llama-swap ha descargado para hacer
+sitio a otro más grande no se recarga mientras eso exija descargar algo, y su vuelta no gasta reinicios; solo
+cuentan las paradas que no pidió llama-swap (caídas). Si supera
 `maxRestarts` en `restartWindowMinutes` queda **fallido**: descargado y sin más
 intentos hasta pulsar «Restablecer salud» o reiniciarlo a mano.
 
@@ -163,8 +170,8 @@ intentos hasta pulsar «Restablecer salud» o reiniciarlo a mano.
 
 Todas pasan además por `apiKeys` de llama-swap si está configurado. El token va
 en la cabecera `X-Admin-Token` (nunca en cookie) y se define con
-`LLAMA_SWAP_ADMIN_TOKEN` o `LLAMA_SWAP_ADMIN_TOKEN_FILE`; sin él, la pantalla
-es de solo lectura. Se rechazan peticiones de navegador entre sitios.
+`LLAMA_SWAP_ADMIN_TOKEN` o `LLAMA_SWAP_ADMIN_TOKEN_FILE` (el fichero se relee en cada comprobación, así que
+renovarlo no exige reiniciar); sin él, la pantalla es de solo lectura. Se rechazan peticiones de navegador entre sitios.
 
 Métricas: `bosgame_host_mem_available_bytes`, `bosgame_host_gtt_free_bytes`,
 `bosgame_host_gtt_total_bytes`, `bosgame_loads_active`, `bosgame_loads_waiting`,
