@@ -1,4 +1,3 @@
 # /etc/sudoers.d/llama-swap (root 0440): el usuario llamaswap solo puede arrancar/parar los
 # modelos dados de alta en /etc/ai-server/models con estos dos envoltorios.
-Defaults:llamaswap !requiretty
 llamaswap ALL=(root) NOPASSWD: /usr/local/lib/ai-server/model-run *, /usr/local/lib/ai-server/model-stop *
