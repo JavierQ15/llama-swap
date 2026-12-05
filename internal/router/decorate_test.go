@@ -1,7 +1,10 @@
 package router
 
 import (
+	"context"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -90,5 +93,34 @@ func TestRouter_ProcessDecoratorNilLeavesProcessesAlone(t *testing.T) {
 	defer g.Shutdown(time.Second)
 	if _, ok := g.processes["a"].(*process.ProcessCommand); !ok {
 		t.Fatalf("got %T, want *process.ProcessCommand", g.processes["a"])
+	}
+}
+
+func TestRouter_LoadingTextOverridesMessages(t *testing.T) {
+	SetLoadingText(&LoadingText{
+		Header: func(id string) string { return "Cargando " + id },
+		Status: func(id string, _ time.Duration) string { return "estado de " + id },
+		Done:   func(time.Duration) string { return "Listo" },
+	})
+	t.Cleanup(func() { SetLoadingText(nil) })
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	lw := newLoadingWriter(logmon.NewWriter(io.Discard), "qwen", w, req)
+	lw.tickDuration = 5 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	go lw.start(ctx)
+	time.Sleep(6 * time.Second) // first status line comes after 2-5 s
+	cancel()
+	<-lw.done
+
+	content := extractStreamedContent(w.Body.String())
+	for _, want := range []string{"Cargando qwen\n", "estado de qwen", "Listo\n"} {
+		if !strings.Contains(content, want) {
+			t.Fatalf("falta %q en %q", want, content)
+		}
+	}
+	if strings.Contains(content, "llama-swap loading model") {
+		t.Fatalf("texto de upstream presente: %q", content)
 	}
 }

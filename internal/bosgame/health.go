@@ -21,6 +21,8 @@ type Runtime interface {
 	// blocks until it is ready or the start fails.
 	ExtLoad(ctx context.Context, modelID string) error
 	ExtPaused() bool
+	// ExtEvictions lists the models that starting modelID would stop.
+	ExtEvictions(ctx context.Context, modelID string) ([]string, error)
 }
 
 // Health states shown in the UI.
@@ -231,6 +233,13 @@ func (m *Monitor) Tick(ctx context.Context) {
 		}
 
 		if !isRunning && fixed[id] && isTrue(s.Health.KeepFixedLoaded) && !failed && !rt.ExtPaused() {
+			// A fixed model evicted to make room for an on-demand one comes
+			// back only once that one is gone; otherwise the two would swap
+			// back and forth, minutes each.
+			evict, err := rt.ExtEvictions(ctx, id)
+			if err != nil || len(evict) > 0 {
+				continue
+			}
 			m.schedule(id, "modelo fijo parado", false, true)
 		}
 	}

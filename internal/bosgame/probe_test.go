@@ -146,6 +146,27 @@ func TestBosgame_ProbeFailures(t *testing.T) {
 	}
 }
 
+func TestBosgame_ProbeSendsBearerFromEnv(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("Authorization")
+		io.WriteString(w, `{"choices":[{}]}`)
+	}))
+	defer srv.Close()
+	t.Setenv("PRUEBA_VLLM_KEY", "clave-vllm")
+	mc := config.ModelConfig{Proxy: srv.URL}
+	if err := (Prober{}).Check(context.Background(), "m", mc, HealthCheck{Type: ProbeChat, BearerEnv: "PRUEBA_VLLM_KEY"}); err != nil {
+		t.Fatal(err)
+	}
+	if got != "Bearer clave-vllm" {
+		t.Fatalf("Authorization = %q", got)
+	}
+	_ = (Prober{}).Check(context.Background(), "m", mc, HealthCheck{Type: ProbeChat})
+	if got != "" {
+		t.Fatalf("sin bearerEnv se envió %q", got)
+	}
+}
+
 func TestBosgame_SilenceWAV(t *testing.T) {
 	w := silenceWAV(16000, 1)
 	if len(w) != 44+32000 || string(w[:4]) != "RIFF" || string(w[8:12]) != "WAVE" {

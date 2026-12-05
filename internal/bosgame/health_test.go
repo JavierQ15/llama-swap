@@ -20,6 +20,7 @@ type fakeRuntime struct {
 	paused  bool
 	calls   []string
 	loadErr error
+	evicts  map[string][]string
 }
 
 func newFakeRuntime(cfg config.Config) *fakeRuntime {
@@ -56,6 +57,11 @@ func (r *fakeRuntime) ExtLoad(_ context.Context, id string) error {
 	}
 	r.running[id] = process.Status{State: process.StateReady, ReadySince: time.Now()}
 	return nil
+}
+func (r *fakeRuntime) ExtEvictions(_ context.Context, id string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.evicts[id], nil
 }
 func (r *fakeRuntime) Calls() string {
 	r.mu.Lock()
@@ -215,6 +221,27 @@ func TestBosgame_MonitorKeepsFixedModelsLoaded(t *testing.T) {
 	if rt.Calls() != "load:qwen" {
 		t.Fatalf("cargó estando en pausa: %s", rt.Calls())
 	}
+}
+
+func TestBosgame_MonitorFixedWaitsForOnDemandModel(t *testing.T) {
+	rt := newFakeRuntime(healthConfig("qwen"))
+	// qwen was evicted to load zonos: loading it now would stop zonos.
+	rt.running["zonos"] = process.Status{State: process.StateReady}
+	rt.evicts = map[string][]string{"qwen": {"zonos"}}
+	m, cancel := newTestMonitor(rt, okProbe)
+	defer cancel()
+	m.Tick(context.Background())
+	time.Sleep(20 * time.Millisecond)
+	if strings.Contains(rt.Calls(), "load:qwen") {
+		t.Fatalf("recargó el fijo desalojando a otro: %s", rt.Calls())
+	}
+	// Once zonos is gone the fixed model comes back.
+	rt.mu.Lock()
+	delete(rt.running, "zonos")
+	rt.evicts = nil
+	rt.mu.Unlock()
+	m.Tick(context.Background())
+	waitFor(t, "recarga del fijo", func() bool { return rt.Calls() == "load:qwen" })
 }
 
 func TestBosgame_MonitorRecordsLoadFailure(t *testing.T) {

@@ -302,3 +302,33 @@ func TestBosgame_IsClientError(t *testing.T) {
 		t.Error("error de red tratado como 4xx")
 	}
 }
+
+func TestBosgame_LoadingTextFollowsPhase(t *testing.T) {
+	g := newTestGuard(testSettings(), fixedMemory(100, 100), okProbe)
+	lt := g.LoadingText()
+	if !strings.Contains(lt.Header("qwen"), "qwen no estaba cargado") {
+		t.Fatal(lt.Header("qwen"))
+	}
+	if got := lt.Status("nada", 5*time.Second); got != "Preparando la carga (5 s)" {
+		t.Fatal(got)
+	}
+	fa, fb := newFakeProc(), newFakeProc()
+	pa := g.Decorate("a", config.ModelConfig{}, fa)
+	pb := g.Decorate("b", config.ModelConfig{}, fb)
+	go pa.EnsureReady(context.Background(), time.Second)
+	<-fa.started
+	if got := lt.Status("a", 75*time.Second); got != "Cargando el modelo en la GPU (1 min 15 s)" {
+		t.Fatal(got)
+	}
+	go pb.EnsureReady(context.Background(), time.Second)
+	waitFor(t, "b en cola", func() bool { return len(g.Snapshot().Waiting) == 1 })
+	if got := lt.Status("b", time.Second); !strings.Contains(got, "antes termina de cargarse a") {
+		t.Fatal(got)
+	}
+	close(fa.release)
+	<-fb.started
+	close(fb.release)
+	if got := lt.Done(90 * time.Second); got != "Modelo listo en 1 min 30 s." {
+		t.Fatal(got)
+	}
+}

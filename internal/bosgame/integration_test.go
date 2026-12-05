@@ -94,7 +94,7 @@ func startHarness(t *testing.T, yaml string, mem bosgame.MemoryReader) *harness 
 		t.Fatal(err)
 	}
 	mgr.Install()
-	t.Cleanup(func() { router.SetProcessDecorator(nil) })
+	t.Cleanup(func() { router.SetProcessDecorator(nil); router.SetLoadingText(nil) })
 
 	cfg, err := config.LoadConfig(path)
 	if err != nil {

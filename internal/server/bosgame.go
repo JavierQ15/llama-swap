@@ -48,6 +48,15 @@ func (s *Server) ExtLoad(ctx context.Context, modelID string) error {
 	return nil
 }
 
+// ExtEvictions returns the models that starting modelID would stop now.
+func (s *Server) ExtEvictions(ctx context.Context, modelID string) ([]string, error) {
+	ev, err := s.local.Evictions(ctx, modelID)
+	if err != nil {
+		return nil, err
+	}
+	return ev[modelID].Models, nil
+}
+
 // ExtAPIAuth applies the server's API key check (apiKeys) to h.
 func (s *Server) ExtAPIAuth(h http.Handler) http.Handler {
 	return CreateAuthMiddleware(s.cfg)(h)

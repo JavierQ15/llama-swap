@@ -93,6 +93,7 @@ func NewManager(opts Options) (*Manager, error) {
 // Install makes every router created from now on use the guard.
 func (m *Manager) Install() {
 	router.SetProcessDecorator(m.guard.Decorate)
+	router.SetLoadingText(m.guard.LoadingText())
 }
 
 // Start runs the health monitor until ctx ends.

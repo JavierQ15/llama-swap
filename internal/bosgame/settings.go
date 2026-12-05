@@ -103,8 +103,11 @@ type HealthCheck struct {
 	Path string `yaml:"path" json:"path"`
 	// Model overrides the model name sent upstream; default is
 	// useModelName, then the model ID.
-	Model        string `yaml:"model" json:"model"`
-	Voice        string `yaml:"voice" json:"voice"`
+	Model string `yaml:"model" json:"model"`
+	Voice string `yaml:"voice" json:"voice"`
+	// BearerEnv names an environment variable of the llama-swap process
+	// whose value is sent as "Authorization: Bearer" (vLLM --api-key).
+	BearerEnv    string `yaml:"bearerEnv" json:"bearerEnv,omitempty"`
 	ExpectStatus int    `yaml:"expectStatus" json:"expectStatus"`
 }
 

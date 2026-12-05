@@ -2,6 +2,7 @@ package router
 
 import (
 	"sync/atomic"
+	"time"
 
 	"github.com/mostlygeek/llama-swap/internal/config"
 	"github.com/mostlygeek/llama-swap/internal/process"
@@ -25,6 +26,20 @@ func SetProcessDecorator(d ProcessDecorator) {
 	}
 	processDecorator.Store(&d)
 }
+
+// LoadingText replaces the messages streamed to a client (sendLoadingState)
+// while its model loads. Nil functions keep upstream's text.
+type LoadingText struct {
+	Header func(modelID string) string
+	// Status replaces the random remarks with a progress line.
+	Status func(modelID string, elapsed time.Duration) string
+	Done   func(elapsed time.Duration) string
+}
+
+var loadingText atomic.Pointer[LoadingText]
+
+// SetLoadingText installs t process wide; nil restores upstream's text.
+func SetLoadingText(t *LoadingText) { loadingText.Store(t) }
 
 // decorate applies the installed decorator, if any.
 func decorate(modelID string, model config.ModelConfig, p process.Process) process.Process {

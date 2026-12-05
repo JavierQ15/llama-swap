@@ -10,6 +10,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/mostlygeek/llama-swap/internal/config"
@@ -119,6 +120,11 @@ func (p Prober) Check(ctx context.Context, modelID string, mc config.ModelConfig
 	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
+	}
+	if hc.BearerEnv != "" {
+		if key := strings.TrimSpace(os.Getenv(hc.BearerEnv)); key != "" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
 	}
 	resp, err := p.client().Do(req)
 	if err != nil {

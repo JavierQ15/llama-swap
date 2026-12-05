@@ -75,7 +75,11 @@ func newLoadingWriter(logger *logmon.Monitor, modelName string, w http.ResponseW
 	s.Header().Set("Connection", "keep-alive")
 	s.WriteHeader(http.StatusOK)
 	s.sendLine("━━━━━")
-	s.sendLine(fmt.Sprintf("llama-swap loading model: %s", modelName))
+	if t := loadingText.Load(); t != nil && t.Header != nil {
+		s.sendLine(t.Header(modelName))
+	} else {
+		s.sendLine(fmt.Sprintf("llama-swap loading model: %s", modelName))
+	}
 	return s
 }
 
@@ -96,7 +100,11 @@ func (s *loadingWriter) start(ctx context.Context) {
 		}
 		duration := time.Since(s.startTime)
 		s.sendData("\n")
-		s.sendLine(fmt.Sprintf("Done! (%.2fs)", duration.Seconds()))
+		if t := loadingText.Load(); t != nil && t.Done != nil {
+			s.sendLine(t.Done(duration))
+		} else {
+			s.sendLine(fmt.Sprintf("Done! (%.2fs)", duration.Seconds()))
+		}
 		s.sendLine("━━━━━")
 		s.sendLine(" ")
 	}()
@@ -137,6 +145,9 @@ func (s *loadingWriter) start(ctx context.Context) {
 			} else if time.Since(lastRemarkTime) >= nextRemarkIn {
 				remark := remarks[ri%len(remarks)]
 				ri++
+				if t := loadingText.Load(); t != nil && t.Status != nil {
+					remark = t.Status(s.modelName, time.Since(s.startTime))
+				}
 				s.sendData("\n")
 				s.sendInline(remark)
 				s.sendData(" ")
