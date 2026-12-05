@@ -254,3 +254,25 @@ func TestBosgame_ManagerReloadUpdatesSettings(t *testing.T) {
 		t.Fatalf("tras recargar: %+v", f.m.Guard().Snapshot())
 	}
 }
+
+func TestBosgame_APITokenFileIsReadEachTime(t *testing.T) {
+	f := newAPIFixture(t, "", false)
+	path := filepath.Join(t.TempDir(), "admin-token")
+	f.m.opts.AdminTokenFile = path
+	r := f.rules(t)
+	if rec := f.do(t, "POST", "/api/bosgame/rules/validate", "uno", r); rec.Code != http.StatusForbidden {
+		t.Fatalf("sin fichero: %d", rec.Code)
+	}
+	if err := os.WriteFile(path, []byte("uno\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if rec := f.do(t, "POST", "/api/bosgame/rules/validate", "uno", r); rec.Code != http.StatusOK {
+		t.Fatalf("token del fichero: %d %s", rec.Code, rec.Body)
+	}
+	if err := os.WriteFile(path, []byte("dos"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if rec := f.do(t, "POST", "/api/bosgame/rules/validate", "uno", r); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("token renovado sin reiniciar: %d", rec.Code)
+	}
+}

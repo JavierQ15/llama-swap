@@ -2,7 +2,6 @@ package bosgame
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -29,6 +28,10 @@ type Options struct {
 	Schema     []byte
 	Logger     Logger
 	AdminToken string
+	// AdminTokenFile, when set and AdminToken is empty, is read on every
+	// check, so a rotated token applies without restarting llama-swap
+	// (which would restart every model).
+	AdminTokenFile string
 	// WatchConfig is true when llama-swap runs with -watch-config: the
 	// file watcher reloads after a save, so the manager must not reload a
 	// second time.
@@ -52,22 +55,6 @@ type Manager struct {
 }
 
 type runtimeBox struct{ rt Runtime }
-
-// AdminTokenFromEnv reads the token from the environment, or from the file
-// named by LLAMA_SWAP_ADMIN_TOKEN_FILE.
-func AdminTokenFromEnv() (string, error) {
-	if t := strings.TrimSpace(os.Getenv(AdminTokenEnv)); t != "" {
-		return t, nil
-	}
-	if path := strings.TrimSpace(os.Getenv(AdminTokenFileEnv)); path != "" {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return "", fmt.Errorf("%s: %w", AdminTokenFileEnv, err)
-		}
-		return strings.TrimSpace(string(b)), nil
-	}
-	return "", nil
-}
 
 // NewManager reads the `bosgame:` section and builds the components.
 func NewManager(opts Options) (*Manager, error) {
@@ -103,6 +90,21 @@ func (m *Manager) Start(ctx context.Context) {
 
 func (m *Manager) Guard() *Guard     { return m.guard }
 func (m *Manager) Monitor() *Monitor { return m.monitor }
+
+// adminToken returns the token in force, or "" when none is configured.
+func (m *Manager) adminToken() string {
+	if m.opts.AdminToken != "" {
+		return m.opts.AdminToken
+	}
+	if m.opts.AdminTokenFile == "" {
+		return ""
+	}
+	b, err := os.ReadFile(m.opts.AdminTokenFile)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
 
 // SetRuntime publishes the server currently serving requests.
 func (m *Manager) SetRuntime(rt Runtime) {

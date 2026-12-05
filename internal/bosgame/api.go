@@ -58,7 +58,8 @@ func tokenMatches(expected, provided string) bool {
 
 func (m *Manager) requireAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if m.opts.AdminToken == "" {
+		token := m.adminToken()
+		if token == "" {
 			writeErr(w, http.StatusForbidden, "cambios desactivados: define "+AdminTokenEnv+" o "+AdminTokenFileEnv+" en el servidor")
 			return
 		}
@@ -66,7 +67,7 @@ func (m *Manager) requireAdmin(next http.Handler) http.Handler {
 			writeErr(w, http.StatusForbidden, "petición entre sitios rechazada")
 			return
 		}
-		if !tokenMatches(m.opts.AdminToken, r.Header.Get(AdminTokenHeader)) {
+		if !tokenMatches(token, r.Header.Get(AdminTokenHeader)) {
 			writeErr(w, http.StatusUnauthorized, "token de administración no válido")
 			return
 		}
@@ -75,9 +76,10 @@ func (m *Manager) requireAdmin(next http.Handler) http.Handler {
 }
 
 func (m *Manager) handleAuth(w http.ResponseWriter, r *http.Request) {
+	token := m.adminToken()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"tokenConfigured": m.opts.AdminToken != "",
-		"valid":           tokenMatches(m.opts.AdminToken, r.Header.Get(AdminTokenHeader)),
+		"tokenConfigured": token != "",
+		"valid":           tokenMatches(token, r.Header.Get(AdminTokenHeader)),
 		"editable":        m.store != nil,
 	})
 }

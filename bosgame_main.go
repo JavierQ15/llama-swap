@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/mostlygeek/llama-swap/docs"
@@ -12,22 +13,21 @@ import (
 // setupBosgame builds the fork's manager and installs its process decorator
 // before the first server is created, so every router uses it.
 func setupBosgame(configPath string, watchConfig bool, logger bosgame.Logger) (*bosgame.Manager, error) {
-	token, err := bosgame.AdminTokenFromEnv()
-	if err != nil {
-		return nil, err
-	}
+	token := strings.TrimSpace(os.Getenv(bosgame.AdminTokenEnv))
+	tokenFile := strings.TrimSpace(os.Getenv(bosgame.AdminTokenFileEnv))
 	m, err := bosgame.NewManager(bosgame.Options{
-		ConfigPath:  configPath,
-		Schema:      docs.ConfigSchema,
-		Logger:      logger,
-		AdminToken:  token,
-		WatchConfig: watchConfig,
+		ConfigPath:     configPath,
+		Schema:         docs.ConfigSchema,
+		Logger:         logger,
+		AdminToken:     token,
+		AdminTokenFile: tokenFile,
+		WatchConfig:    watchConfig,
 	})
 	if err != nil {
 		return nil, err
 	}
 	m.Install()
-	if token == "" {
+	if token == "" && tokenFile == "" {
 		logger.Warnf("bosgame: %s no definido; la pantalla de reglas será de solo lectura", bosgame.AdminTokenEnv)
 	}
 	return m, nil
