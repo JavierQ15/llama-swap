@@ -227,7 +227,7 @@ func (m *Monitor) Tick(ctx context.Context) {
 				m.logger.Warnf("bosgame: comprobación de %s falla: %v", id, err)
 			}
 			if restart && !failed {
-				m.schedule(id, "la inferencia de prueba falla", true, fixed[id])
+				m.schedule(id, "la inferencia de prueba falla", true, fixed[id], true)
 			}
 			continue
 		}
@@ -240,14 +240,23 @@ func (m *Monitor) Tick(ctx context.Context) {
 			if err != nil || len(evict) > 0 {
 				continue
 			}
-			m.schedule(id, "modelo fijo parado", false, true)
+			// Bringing back a model llama-swap stopped itself (to make room
+			// for another one) is routine; only reloads after a crash count
+			// against the restart budget.
+			gp, ok := m.guard.Process(id)
+			crashed := !ok || !gp.StoppedOnPurpose()
+			reason := "modelo fijo desplazado por otro"
+			if crashed {
+				reason = "modelo fijo parado"
+			}
+			m.schedule(id, reason, false, true, crashed)
 		}
 	}
 }
 
 // schedule queues a restart if the budget allows it, or marks the model
 // failed when it does not.
-func (m *Monitor) schedule(id, reason string, unload, load bool) {
+func (m *Monitor) schedule(id, reason string, unload, load, countBudget bool) {
 	s := m.guard.Settings().Health
 	now := m.now()
 	m.mu.Lock()
@@ -259,7 +268,7 @@ func (m *Monitor) schedule(id, reason string, unload, load bool) {
 		}
 	}
 	h.Restarts = kept
-	if len(h.Restarts) >= s.MaxRestarts {
+	if countBudget && len(h.Restarts) >= s.MaxRestarts {
 		h.State = HealthFailed
 		m.mu.Unlock()
 		m.logger.Warnf("bosgame: %s marcado como fallido: %d reinicios en %d min (%s)", id, s.MaxRestarts, s.RestartWindowMinutes, reason)
@@ -270,7 +279,9 @@ func (m *Monitor) schedule(id, reason string, unload, load bool) {
 		}
 		return
 	}
-	h.Restarts = append(h.Restarts, now)
+	if countBudget {
+		h.Restarts = append(h.Restarts, now)
+	}
 	h.Restarting = true
 	m.mu.Unlock()
 	select {

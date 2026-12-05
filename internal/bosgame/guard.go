@@ -285,6 +285,19 @@ type GuardedProcess struct {
 	phase    atomic.Value // string
 	lastUse  atomic.Int64
 	inflight atomic.Int32
+	// stoppedOnPurpose is set when llama-swap itself stopped the process
+	// (eviction, TTL, unload, restart) and cleared when it is ready again.
+	// A process that exits on its own (crash) keeps it false.
+	stoppedOnPurpose atomic.Bool
+}
+
+// StoppedOnPurpose reports whether the last stop came from llama-swap.
+func (p *GuardedProcess) StoppedOnPurpose() bool { return p.stoppedOnPurpose.Load() }
+
+// Stop records that the stop was requested before passing it on.
+func (p *GuardedProcess) Stop(timeout time.Duration) error {
+	p.stoppedOnPurpose.Store(true)
+	return p.Process.Stop(timeout)
 }
 
 // Config is the model configuration the process was created with.
@@ -335,6 +348,7 @@ func (p *GuardedProcess) EnsureReady(ctx context.Context, timeout time.Duration)
 	if err := p.Process.EnsureReady(ctx, timeout); err != nil {
 		return err
 	}
+	p.stoppedOnPurpose.Store(false)
 
 	g.mu.Lock()
 	settings := g.settings

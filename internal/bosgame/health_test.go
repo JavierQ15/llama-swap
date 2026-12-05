@@ -279,3 +279,44 @@ func TestBosgame_MonitorWarmupCallbackRecords(t *testing.T) {
 		t.Fatalf("%+v", h)
 	}
 }
+
+func TestBosgame_MonitorDisplacedFixedModelDoesNotSpendBudget(t *testing.T) {
+	rt := newFakeRuntime(healthConfig("qwen"))
+	m, cancel := newTestMonitor(rt, okProbe)
+	defer cancel()
+	gp := m.guard.Decorate("qwen", config.ModelConfig{}, newFakeProc()).(*GuardedProcess)
+	budget := m.guard.Settings().Health.MaxRestarts
+	for i := 0; i < budget+2; i++ {
+		// llama-swap stopped it to make room (eviction): Stop goes through the guard.
+		_ = gp.Stop(time.Second)
+		rt.mu.Lock()
+		delete(rt.running, "qwen")
+		rt.mu.Unlock()
+		m.Tick(context.Background())
+		waitFor(t, "recarga", func() bool { return strings.Count(rt.Calls(), "load:qwen") == i+1 })
+		waitIdle(t, m, "qwen")
+	}
+	if h := m.Snapshot()["qwen"]; h.State == HealthFailed || len(h.Restarts) != 0 {
+		t.Fatalf("las recargas tras desalojo gastaron presupuesto: %+v", h)
+	}
+}
+
+func TestBosgame_GuardMarksPurposefulStops(t *testing.T) {
+	g := newTestGuard(testSettings(), fixedMemory(100, 100), okProbe)
+	f := newFakeProc()
+	close(f.release)
+	p := g.Decorate("a", config.ModelConfig{}, f).(*GuardedProcess)
+	if p.StoppedOnPurpose() {
+		t.Fatal("marcado sin parar")
+	}
+	_ = p.Stop(time.Second)
+	if !p.StoppedOnPurpose() {
+		t.Fatal("Stop no marcado")
+	}
+	if err := p.EnsureReady(context.Background(), time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if p.StoppedOnPurpose() {
+		t.Fatal("la marca sigue tras cargar")
+	}
+}

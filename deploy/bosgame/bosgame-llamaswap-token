@@ -11,4 +11,4 @@ umask 077
 tmp="$(mktemp /etc/llama-swap/.admin-token.XXXXXX)"
 head -c 32 /dev/urandom | base64 | tr -d '/+=\n' | cut -c1-40 > "$tmp"
 chown llamaswap:llamaswap "$tmp"; chmod 0600 "$tmp"; mv "$tmp" "$f"
-echo "Token escrito en $f. Reinicia llama-swap para aplicarlo: sudo systemctl restart llama-swap"
+echo "Token escrito en $f; vale desde ya (llama-swap lo lee en cada cambio)."
