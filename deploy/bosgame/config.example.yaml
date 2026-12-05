@@ -113,7 +113,7 @@ selectors:
     name: Local exclusivo (rápido)
     description: Un modelo que ya quepa sin descargar a otro; si no, 429 al momento
     strategy: fit
-    targets: [qwen3.6-35b-a3b, qwen3.8-27b, sage-a1.5, flint, qwen3.8-flash-next]
+    targets: [qwen3.6-35b-a3b, qwen3.8-27b, sage-a1.5, qwen3.8-flash-next]  # sin Flint: siempre razona
     settings:
       no_evict: true
   tts-activo:
