@@ -1,0 +1,17 @@
+/opt/audio/zonos/zonos3-server
+/models/backbone-ptq.gguf
+--host
+0.0.0.0
+--port
+1919
+--gpu
+--batch
+2
+--zac-threads
+1
+--max
+900
+--tts-default-voices-dir
+/voices
+--studio-dir
+/studio-app

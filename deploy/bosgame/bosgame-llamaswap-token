@@ -1,0 +1,14 @@
+#!/bin/sh
+# /usr/local/sbin/bosgame-llamaswap-token  (root 0755)
+# Genera (o renueva con --renovar) el token de administración de la pantalla «Reglas» de llama-swap.
+# Queda solo en /etc/llama-swap/admin-token (llamaswap, 0600). Para verlo: sudo cat /etc/llama-swap/admin-token
+set -eu
+f=/etc/llama-swap/admin-token
+if [ -s "$f" ] && [ "${1:-}" != "--renovar" ]; then
+  echo "Ya existe $f (usa --renovar para cambiarlo)."; exit 0
+fi
+umask 077
+tmp="$(mktemp /etc/llama-swap/.admin-token.XXXXXX)"
+head -c 32 /dev/urandom | base64 | tr -d '/+=\n' | cut -c1-40 > "$tmp"
+chown llamaswap:llamaswap "$tmp"; chmod 0600 "$tmp"; mv "$tmp" "$f"
+echo "Token escrito en $f. Reinicia llama-swap para aplicarlo: sudo systemctl restart llama-swap"

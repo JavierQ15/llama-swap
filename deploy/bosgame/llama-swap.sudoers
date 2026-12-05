@@ -1,7 +1,4 @@
-# /etc/sudoers.d/llama-swap   (root:root 0440; comprobar con: visudo -cf <fichero>)
-#
-# El usuario llamaswap solo puede ejecutar como root los dos envoltorios, que
-# validan el nombre del modelo contra /etc/ai-server/models/ y fijan los
-# argumentos de docker. No tiene shell de root ni acceso al socket de Docker.
-Defaults:llamaswap !requiretty, env_reset, secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+# /etc/sudoers.d/llama-swap (root 0440): el usuario llamaswap solo puede arrancar/parar los
+# modelos dados de alta en /etc/ai-server/models con estos dos envoltorios.
+Defaults:llamaswap !requiretty
 llamaswap ALL=(root) NOPASSWD: /usr/local/lib/ai-server/model-run *, /usr/local/lib/ai-server/model-stop *

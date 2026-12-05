@@ -1,0 +1,16 @@
+/opt/audio/whisper/whisper-server
+-m
+/models/ggml-large-v3-turbo.bin
+--host
+0.0.0.0
+--port
+8001
+--inference-path
+/v1/audio/transcriptions
+-l
+es
+-t
+8
+--convert
+--tmp-dir
+/tmp

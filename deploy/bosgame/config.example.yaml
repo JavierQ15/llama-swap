@@ -1,31 +1,20 @@
-# llama-swap (fork bosgame) en el Bosgame AI MAX+ 395 (192.168.2.250)
+# llama-swap (fork bosgame) del servidor Bosgame AI. Fichero vivo: /etc/llama-swap/config.yaml
+# (lo reescribe la pantalla «Reglas»: https://192.168.2.250:5443/control/, con copia .bak-<fecha>).
+# Modelos: /etc/ai-server/models/<id>.env y .args (los arranca model-run como root).
 #
-# EJEMPLO para la migración: nombres de imagen, rutas de modelos, puertos y
-# argumentos de vLLM se han de copiar de ~javmarqui/ai-server/compose.yaml
-# antes de usarlo. Lo marcado con «AJUSTAR» no se ha comprobado en el servidor.
-#
-# Modo recomendado: llama-swap en el host como servicio systemd con un usuario
-# sin acceso al socket de Docker; los modelos se arrancan con
-# `sudo /usr/local/lib/ai-server/model-run <modelo>` (ver model-run y sudoers).
-# Los contenedores se llaman ai-<modelo> y publican solo en 127.0.0.1.
+# Memoria (medida 4/12): GTT 117,19 GiB. strix-vllm mata vLLM si MemAvailable < 12 GB o si quedan
+# < 8 GB de GTT. Presupuesto de los vLLM: 0,74 de la GPU (pool gpu_pct = gpu_memory_utilization × 100).
+# Caben a la vez 35B (38) + 27B (36). Sage (42), Flint (46) y Flash-Next (70) solo sin el 35B.
 
-# vLLM tarda minutos en cargar: este es el tiempo máximo hasta /health OK.
-healthCheckTimeout: 1200
+healthCheckTimeout: 1500        # hasta /health OK: Flash-Next tarda ~6 min, la 1.ª compilación más
 logLevel: info
 logToStdout: proxy,upstream
-# Sin TTL global: cada modelo declara el suyo.
 globalTTL: 0
-# Espera tras model-stop al descargar un modelo (TTL o desalojo); model-stop
-# usa docker stop -t 25.
-unloadTimeout: 40
-# Puerto base de ${PORT}; cada modelo recibe uno distinto y estable.
+unloadTimeout: 40               # model-stop usa docker stop -t 25
 startPort: 18100
-
-# La API de inferencia queda tras LiteLLM y la UI tras nginx con auth; aun así
-# se exige clave (LiteLLM la envía como api_key). Ver MIGRACION.md.
-apiKeys:
-  - ${env.LLAMA_SWAP_API_KEY}
-
+# Aviso y progreso en el chat (como razonamiento) mientras se carga un modelo.
+sendLoadingState: true
+includeAliasesInList: false
 store:
   path: /var/lib/llama-swap/activity.db
 
@@ -39,80 +28,94 @@ routing:
     settings:
       capacity:
         pools:
-          # GiB de GTT que se reparten los modelos (117 GiB de GTT menos
-          # ~12 GiB para el sistema, Open WebUI, LiteLLM y Prometheus).
-          mem_gib: 104
+          gpu_pct: 74     # presupuesto de GPU de los vLLM (0,74 × 117,19 GiB)
+          mem_gib: 117    # memoria declarada (GiB) para la comprobación de RAM/GTT
+  scheduler:
+    settings:
+      fifo:
+        priority:
+          qwen3.6-35b-a3b: 10
 
 models:
-  # --- LLM (vLLM ROCm) -----------------------------------------------------
-  # La memoria declarada debe coincidir con lo que vLLM reserva:
-  # --gpu-memory-utilization × GTT total (0.34 × 117 ≈ 40 GiB).
-  qwen36-35b-a3b:
+  qwen3.6-35b-a3b:
     name: Qwen 3.6 35B-A3B
-    cmd: ${run} qwen36-35b-a3b ${PORT}
-    cmdStop: ${stop} qwen36-35b-a3b
-    proxy: http://127.0.0.1:${PORT}
+    description: Modelo por defecto (fijo)
+    cmd: ${run} qwen3.6-35b-a3b
+    cmdStop: ${stop} qwen3.6-35b-a3b
+    proxy: http://172.30.43.11:8000
     checkEndpoint: /health
-    useModelName: Qwen/Qwen3.6-35B-A3B      # AJUSTAR: --served-model-name
-    capacities: {mem_gib: 40}
-    evict_cost: 50
-    ttl: 0                                  # fijo (ver hooks.on_startup.preload)
-    concurrencyLimit: 16
-
-  qwen38-27b:
-    name: Qwen 3.8 27B
-    cmd: ${run} qwen38-27b ${PORT}
-    cmdStop: ${stop} qwen38-27b
-    proxy: http://127.0.0.1:${PORT}
-    useModelName: Qwen/Qwen3.8-27B          # AJUSTAR
-    capacities: {mem_gib: 46}
-    evict_cost: 20
-    ttl: 1800
-
-  # Próximos modelos: dar de alta igual y declarar su memoria real.
-  # flint:
-  #   cmd: ${run} flint ${PORT}
-  #   cmdStop: ${stop} flint
-  #   proxy: http://127.0.0.1:${PORT}
-  #   capacities: {mem_gib: 24}
-  #   ttl: 900
-  # sage: ...
-  # qwen38-flash-next: ...
-
-  # --- Voz (Vulkan) ---------------------------------------------------------
-  zonos:
-    name: Zonos TTS (voz clonada)
-    cmd: ${run} zonos ${PORT}
-    cmdStop: ${stop} zonos
-    proxy: http://127.0.0.1:${PORT}
-    checkEndpoint: /health                  # AJUSTAR a la ruta real de Zonos
-    capacities: {mem_gib: 8}
+    capacities: {gpu_pct: 38, mem_gib: 45}
     evict_cost: 100
     ttl: 0
-
-  whisper:
-    name: whisper.cpp large-v3 (Vulkan)
-    cmd: ${run} whisper ${PORT}
-    cmdStop: ${stop} whisper
-    proxy: http://127.0.0.1:${PORT}
+  qwen3.8-27b:
+    name: Qwen 3.8 27B
+    cmd: ${run} qwen3.8-27b
+    cmdStop: ${stop} qwen3.8-27b
+    proxy: http://172.30.43.12:8000
     checkEndpoint: /health
-    capacities: {mem_gib: 4}
-    evict_cost: 100
+    capacities: {gpu_pct: 36, mem_gib: 43}
+    evict_cost: 30
+    ttl: 1800
+  sage-a1.5:
+    name: Sage A1.5 (agente)
+    cmd: ${run} sage-a1.5
+    cmdStop: ${stop} sage-a1.5
+    proxy: http://172.30.43.13:8000
+    checkEndpoint: /health
+    capacities: {gpu_pct: 42, mem_gib: 50}
+    evict_cost: 10
+    ttl: 900
+  flint:
+    name: Flint (código)
+    cmd: ${run} flint
+    cmdStop: ${stop} flint
+    proxy: http://172.30.43.14:8000
+    checkEndpoint: /health
+    capacities: {gpu_pct: 46, mem_gib: 54}
+    evict_cost: 10
+    ttl: 900
+  qwen3.8-flash-next:
+    name: Qwen 3.8 Flash-Next 125B
+    cmd: ${run} qwen3.8-flash-next
+    cmdStop: ${stop} qwen3.8-flash-next
+    proxy: http://172.30.43.15:8000
+    checkEndpoint: /health
+    capacities: {gpu_pct: 70, mem_gib: 83}
+    evict_cost: 20
+    ttl: 900
+  whisper:
+    name: Whisper large-v3-turbo (Vulkan)
+    cmd: ${run} whisper
+    cmdStop: ${stop} whisper
+    proxy: http://172.30.43.21:8001
+    checkEndpoint: /health
+    capacities: {gpu_pct: 0, mem_gib: 2}
+    evict_cost: 1000
+    ttl: 0
+  zonos:
+    name: Zonos 3 mini (voz clonada, Vulkan)
+    cmd: ${run} zonos
+    cmdStop: ${stop} zonos
+    proxy: http://172.30.43.22:1919
+    checkEndpoint: /v2/capabilities
+    useModelName: zonos3
+    capacities: {gpu_pct: 0, mem_gib: 3}
+    evict_cost: 1000
     ttl: 0
 
 selectors:
-  # Lo que piden los clientes (LiteLLM, Open WebUI). El orden es la preferencia.
   local-exclusivo:
     name: Local exclusivo
+    description: El primero ya cargado de la lista; si ninguno, carga el 35B
     strategy: warm
-    targets: [qwen36-35b-a3b, qwen38-27b]
+    targets: [qwen3.6-35b-a3b, qwen3.8-27b]
   local-exclusivo-rapido:
     name: Local exclusivo (rápido)
+    description: Un modelo que ya quepa sin descargar a otro; si no, 429 al momento
     strategy: fit
-    targets: [qwen36-35b-a3b, qwen38-27b]
+    targets: [qwen3.6-35b-a3b, qwen3.8-27b, sage-a1.5, flint, qwen3.8-flash-next]
     settings:
-      no_evict: true        # 429 antes que descargar otro modelo
-  # Cambiar el primero de la lista cambia el TTS/STT que usa todo el mundo.
+      no_evict: true
   tts-activo:
     name: TTS activo
     strategy: pin
@@ -124,25 +127,24 @@ selectors:
 
 hooks:
   on_startup:
-    # Modelos fijos, en orden de carga (de uno en uno).
-    preload: [whisper, zonos, qwen36-35b-a3b]
+    # Fijos, de uno en uno: primero la voz (Vulkan, pequeños) y luego el 35B.
+    preload: [whisper, zonos, qwen3.6-35b-a3b]
 
 bosgame:
   loads:
-    maxConcurrent: 1          # nunca dos cargas a la vez (rompe el TTS Vulkan)
+    maxConcurrent: 1            # nunca dos cargas a la vez (rompe el Vulkan de Zonos)
     warmupProbe: true
     warmupTimeoutSeconds: 600
     memory:
       enabled: true
       pool: mem_gib
-      # strix-vllm mata vLLM con MemAvailable < 12 GB: margen de 2 GiB más.
-      minAvailableAfterLoadGiB: 14
-      gttReserveGiB: 3
-      waitSeconds: 120        # lo que tarda en liberarse la memoria tras un docker stop
+      minAvailableAfterLoadGiB: 14   # strix mata vLLM con MemAvailable < 12 GB
+      gttReserveGiB: 8               # y con menos de 8 GB de GTT libre
+      waitSeconds: 180
   health:
     enabled: true
-    intervalSeconds: 60
-    timeoutSeconds: 90
+    intervalSeconds: 120
+    timeoutSeconds: 70
     failuresBeforeRestart: 2
     maxRestarts: 3
     restartWindowMinutes: 60
@@ -150,17 +152,16 @@ bosgame:
   selectors:
     tts: tts-activo
     stt: stt-activo
-  backups: 20
+  backups: 30
   models:
-    qwen36-35b-a3b: {kind: llm}
-    qwen38-27b: {kind: llm}
-    zonos:
-      kind: tts
-      healthcheck:
-        type: tts
-        voice: javier          # AJUSTAR: una voz clonada que exista
+    qwen3.6-35b-a3b: {kind: llm, healthcheck: {type: chat, bearerEnv: VLLM_API_KEY}}
+    qwen3.8-27b: {kind: llm, healthcheck: {type: chat, bearerEnv: VLLM_API_KEY}}
+    sage-a1.5: {kind: llm, healthcheck: {type: chat, bearerEnv: VLLM_API_KEY}}
+    flint: {kind: llm, healthcheck: {type: chat, bearerEnv: VLLM_API_KEY}}
+    qwen3.8-flash-next: {kind: llm, healthcheck: {type: chat, bearerEnv: VLLM_API_KEY}}
     whisper:
       kind: stt
-      healthcheck:
-        type: stt
-        path: /v1/audio/transcriptions   # AJUSTAR si whisper-server usa /inference
+      healthcheck: {type: stt}
+    zonos:
+      kind: tts
+      healthcheck: {type: tts, voice: default_1f342efdd8829066}

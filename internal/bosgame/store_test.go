@@ -122,7 +122,7 @@ func TestBosgame_DeployExampleConfigIsValid(t *testing.T) {
 	if r.TTS == nil || r.TTS.Active != "zonos" || r.STT == nil || r.STT.Active != "whisper" {
 		t.Fatalf("voz activa: %+v %+v", r.TTS, r.STT)
 	}
-	if got := strings.Join(r.FixedOrder, ","); got != "whisper,zonos,qwen36-35b-a3b" {
+	if got := strings.Join(r.FixedOrder, ","); got != "whisper,zonos,qwen3.6-35b-a3b" {
 		t.Fatalf("orden de fijos: %s", got)
 	}
 	if _, ok := cfg.Selectors["local-exclusivo-rapido"]; !ok {

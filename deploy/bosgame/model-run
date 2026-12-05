@@ -1,45 +1,77 @@
 #!/bin/sh
-# /usr/local/lib/ai-server/model-run <modelo> <puerto>   (root:root 0755)
+# /usr/local/lib/ai-server/model-run <modelo>   (root:root 0755)
 #
-# Arranca el contenedor de un modelo en primer plano para llama-swap. Se
+# Arranca en primer plano el contenedor de un modelo para llama-swap. Se
 # ejecuta con sudo desde el usuario llamaswap, que NO tiene acceso al socket de
-# Docker: solo puede lanzar los modelos definidos por root en
-# /etc/ai-server/models/<modelo>.env, con los argumentos que ese fichero fija.
+# Docker: solo puede lanzar los modelos que root ha dado de alta en
+# /etc/ai-server/models/, con la imagen y los argumentos fijados ahí.
 #
-# Formato de <modelo>.env (root:root 0644), por ejemplo qwen36-35b-a3b.env:
-#   IMAGE=strix-vllm:2026.11.30@sha256:...      # imagen fijada por digest
-#   CONTAINER_PORT=8000
-#   DOCKER_ARGS="--device /dev/kfd --device /dev/dri --group-add video --ipc host -v /srv/models:/models:ro"
-#   COMMAND="vllm serve /models/Qwen3.6-35B-A3B --served-model-name Qwen/Qwen3.6-35B-A3B --gpu-memory-utilization 0.34"
+# /etc/ai-server/model-run.conf (root, 0644):
+#   NETWORK=bosgame-models                       red interna con subred fija
+#   SECRETS_FILE=/home/javmarqui/ai-server/.env  de aquí sale @VLLM_API_KEY@
+#
+# /etc/ai-server/models/<modelo>.env (root, 0644): variables sin espacios
+#   CONTAINER=ai-vllm-qwen36       nombre del contenedor
+#   IMAGE=ghcr.io/...@sha256:...   imagen fijada por digest o ID
+#   IP=172.30.43.11                IP fija en $NETWORK (llama-swap usa IP:puerto)
+#   ALIAS=llm-qwen36               nombre DNS en $NETWORK (Prometheus, nginx)
+#   DOCKER_ARGS="--init --user 1000:1000 ..."   opciones de docker run, sin espacios internos
+#
+# /etc/ai-server/models/<modelo>.args (root, 0644): argumentos del programa,
+# uno por línea, sin interpretar (admite JSON con espacios). @VLLM_API_KEY@ se
+# sustituye por la clave de $SECRETS_FILE en el momento de arrancar.
 set -eu
 
 name="${1:-}"
-port="${2:-}"
 case "$name" in
-  ''|*[!a-z0-9._-]*) echo "model-run: nombre de modelo no válido" >&2; exit 2 ;;
+  ''|.*|*[!a-z0-9._-]*) echo "model-run: nombre de modelo no válido" >&2; exit 2 ;;
 esac
-case "$port" in
-  ''|*[!0-9]*) echo "model-run: puerto no válido" >&2; exit 2 ;;
-esac
-if [ "$port" -lt 1024 ] || [ "$port" -gt 65535 ]; then
-  echo "model-run: puerto fuera de rango" >&2; exit 2
-fi
 
-conf="/etc/ai-server/models/$name.env"
-[ -f "$conf" ] || { echo "model-run: $name no está dado de alta en /etc/ai-server/models" >&2; exit 2; }
-# El fichero es de root y solo define variables.
-IMAGE='' CONTAINER_PORT=8000 DOCKER_ARGS='' COMMAND=''
+dir=/etc/ai-server/models
+conf="$dir/$name.env"
+args="$dir/$name.args"
+[ -f "$conf" ] || { echo "model-run: $name no está dado de alta en $dir" >&2; exit 2; }
+
+NETWORK='' SECRETS_FILE=''
+# shellcheck source=/dev/null
+. /etc/ai-server/model-run.conf
+CONTAINER='' IMAGE='' IP='' ALIAS='' DOCKER_ARGS=''
 # shellcheck source=/dev/null
 . "$conf"
-[ -n "$IMAGE" ] || { echo "model-run: $conf sin IMAGE" >&2; exit 2; }
+if [ -z "$CONTAINER" ] || [ -z "$IMAGE" ] || [ -z "$IP" ] || [ -z "$NETWORK" ]; then
+  echo "model-run: $conf incompleto (CONTAINER, IMAGE, IP) o falta NETWORK" >&2; exit 2
+fi
 
-container="ai-$name"
-# Un contenedor huérfano (llama-swap caído, reinicio del host) impediría el arranque.
-docker rm -f "$container" >/dev/null 2>&1 || true
+key=''
+if [ -n "$SECRETS_FILE" ] && [ -f "$SECRETS_FILE" ]; then
+  key="$(sed -n 's/^VLLM_API_KEY=//p' "$SECRETS_FILE" | head -n 1)"
+fi
 
-# exec: llama-swap ve el proceso docker; al pararlo se usa model-stop.
+# Argumentos del programa, uno por línea.
+set --
+if [ -f "$args" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      '#'*|'') continue ;;
+      *@VLLM_API_KEY@*)
+        [ -n "$key" ] || { echo "model-run: falta VLLM_API_KEY en $SECRETS_FILE" >&2; exit 2; }
+        line="$(printf '%s' "$line" | sed "s|@VLLM_API_KEY@|$key|g")" ;;
+    esac
+    set -- "$@" "$line"
+  done < "$args"
+fi
+
+net="name=$NETWORK,ip=$IP"
+[ -n "$ALIAS" ] && net="$net,alias=$ALIAS"
+
+# Un contenedor huérfano (llama-swap caído, reinicio del host, parada lenta)
+# impediría el arranque: se elimina primero.
+docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+
+# exec: llama-swap vigila el proceso docker; para pararlo usa model-stop.
 # shellcheck disable=SC2086
-exec docker run --rm --name "$container" \
+exec docker run --rm --name "$CONTAINER" \
   --label ai-server.managed-by=llama-swap \
-  -p "127.0.0.1:$port:$CONTAINER_PORT" \
-  $DOCKER_ARGS "$IMAGE" $COMMAND
+  --label ai-server.model="$name" \
+  --network "$net" \
+  $DOCKER_ARGS "$IMAGE" "$@"

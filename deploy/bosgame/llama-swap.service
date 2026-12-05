@@ -1,48 +1,32 @@
-# /etc/systemd/system/llama-swap.service
-#
-# llama-swap (fork bosgame) en el host, como usuario sin privilegios.
-#   useradd --system --home /var/lib/llama-swap --shell /usr/sbin/nologin llamaswap
-#   install -d -o llamaswap -g llamaswap -m 0750 /var/lib/llama-swap /etc/llama-swap
-#   install -m 0755 llama-swap /usr/local/bin/llama-swap-v279-bosgame.1
-#   ln -sfn llama-swap-v279-bosgame.1 /usr/local/bin/llama-swap
-#
-# /etc/llama-swap/ es del usuario llamaswap porque la pantalla de reglas
-# reescribe config.yaml (y deja copias config.yaml.bak-*) en ese directorio.
-# /etc/llama-swap/secrets.env (root:llamaswap 0640):
-#   LLAMA_SWAP_API_KEY=...       clave que envían LiteLLM, nginx y Prometheus
-#   LLAMA_SWAP_ADMIN_TOKEN=...   token para aplicar cambios desde la UI
-
+# /etc/systemd/system/llama-swap.service  (fork bosgame de llama-swap; ver ~/ai-server/README.md)
 [Unit]
-Description=llama-swap (fork bosgame) - orquestador de modelos
-After=network-online.target docker.service
-Wants=network-online.target
+Description=llama-swap (fork bosgame): carga, descarga y salud de los modelos de Bosgame AI
 Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
 User=llamaswap
 Group=llamaswap
+# VLLM_API_KEY (para las comprobaciones de salud contra vLLM). root:llamaswap 0640.
 EnvironmentFile=/etc/llama-swap/secrets.env
-ExecStart=/usr/local/bin/llama-swap -config /etc/llama-swap/config.yaml -listen 127.0.0.1:8080
-# SIGHUP recarga la configuración (igual que «Guardar y aplicar»).
+# Token de administración de la pantalla «Reglas» (llamaswap, 0600).
+Environment=LLAMA_SWAP_ADMIN_TOKEN_FILE=/etc/llama-swap/admin-token
+# Escucha solo en la red interna bosgame-models (la ven LiteLLM, nginx y Prometheus).
+ExecStartPre=/bin/sh -c 'for i in $(seq 120); do ip -4 -o addr show | grep -q " 172.30.43.1/" && exit 0; sleep 1; done; exit 1'
+ExecStart=/usr/local/bin/llama-swap -config /etc/llama-swap/config.yaml -listen 172.30.43.1:8080
 ExecReload=/bin/kill -HUP $MAINPID
-# Al parar, llama-swap ejecuta model-stop de cada modelo cargado y sale como
-# mucho a los 35 s (límite fijo de upstream).
 TimeoutStopSec=60
 KillMode=mixed
 Restart=on-failure
 RestartSec=10
-
-# sudo necesita poder cambiar de usuario y escribir en /run/sudo: no usar
-# NoNewPrivileges ni ProtectSystem=strict. «full» deja /usr, /boot y /etc en
-# solo lectura salvo las rutas de abajo.
 ProtectSystem=full
 ReadWritePaths=/etc/llama-swap /var/lib/llama-swap
-ProtectHome=true
+ProtectHome=read-only
 PrivateTmp=true
 ProtectKernelTunables=true
 ProtectControlGroups=true
-RestrictSUIDSGID=false
 LockPersonality=true
 
 [Install]
